@@ -520,4 +520,118 @@ Describe "Convert-ToZola Tests" {
             $content | Should -Match ([regex]::Escape('razdely = ["Шхуна \"Запад\""]'))
         }
     }
+
+    Describe "Scan facts formatting" {
+        It "Formats <Bytes> bytes as '<Text>'" -ForEach @(
+            @{ Bytes = 2503924; Text = "2,4 МБ" }
+            @{ Bytes = 512000; Text = "500 КБ" }
+            @{ Bytes = 1023410176; Text = "976,0 МБ" }
+            @{ Bytes = 1610612736; Text = "1,5 ГБ" }
+        ) {
+            Format-FileSize $Bytes | Should -Be $Text
+        }
+
+        It "Returns nothing for an empty size" {
+            Format-FileSize 0 | Should -BeNullOrEmpty
+        }
+
+        It "Groups pixel thousands with a no-break space" {
+            Format-PixelSize 13821 7010 | Should -Be "13`u{00A0}821 × 7`u{00A0}010 px"
+        }
+
+        It "Names the A format when the sheet is close to it" {
+            # 2480 × 3508 px at 300 dpi = 210 × 297 mm
+            Format-SheetSize 2480 3508 300 | Should -Be "А4 · 210 × 297 мм"
+            Format-SheetSize 9921 7016 600 | Should -Be "А3 · 420 × 297 мм" -Because "landscape sheets match too"
+        }
+
+        It "Gives only millimetres for a non-standard sheet" {
+            Format-SheetSize 13821 7010 600 | Should -Be "585 × 297 мм"
+        }
+
+        It "Gives nothing without a usable DPI" {
+            Format-SheetSize 2000 1000 $null | Should -BeNullOrEmpty
+            Format-SheetSize 2000 1000 25 | Should -BeNullOrEmpty
+        }
+    }
+
+    Describe "Get-SortedPages" {
+        It "Orders pages by number and keeps each preview with its page" {
+            $fileData = [PSCustomObject]@{
+                PngFilePages        = @("a-1.png", "a-10.png", "a-2.png")
+                PngFilePagesPreview = @("a-1_2000.webp", "a-10_2000.webp", "a-2_2000.webp")
+            }
+            $pages = Get-SortedPages $fileData
+            $pages.Png | Should -Be @("a-1.png", "a-2.png", "a-10.png")
+            $pages.Preview | Should -Be @("a-1_2000.webp", "a-2_2000.webp", "a-10_2000.webp")
+        }
+
+        It "Accepts a single page stored as a string" {
+            $pages = Get-SortedPages ([PSCustomObject]@{ PngFilePages = "a-1.png" })
+            $pages.Count | Should -Be 1
+            $pages[0].Png | Should -Be "a-1.png"
+            $pages[0].Preview | Should -BeNullOrEmpty
+        }
+
+        It "Returns an empty list for a single-page drawing" {
+            (Get-SortedPages ([PSCustomObject]@{ PngFile = "a.png" })).Count | Should -Be 0
+        }
+    }
+
+    Describe "New-ContentPage scan facts" {
+        BeforeEach {
+            $testOutputPath = "TestDrive:\content-facts"
+            New-Item -Path $testOutputPath -ItemType Directory -Force
+        }
+
+        It "Writes preview, pages, scan data and file sizes" {
+            $fileData = [PSCustomObject]@{
+                OriginalName        = "1995_ЗверобойнаяШхуна_Ведомость.pdf"
+                ResultFileName      = "1995_ZveroboynayaShkhuna_Vedomost.tif"
+                PngFile             = "1995_ZveroboynayaShkhuna_Vedomost-0.png"
+                MultiPage           = $true
+                PngFilePages        = @("1995_ZveroboynayaShkhuna_Vedomost-1.png", "1995_ZveroboynayaShkhuna_Vedomost-10.png", "1995_ZveroboynayaShkhuna_Vedomost-2.png")
+                PngFilePagesPreview = @("1995_ZveroboynayaShkhuna_Vedomost-1_2000.webp", "1995_ZveroboynayaShkhuna_Vedomost-10_2000.webp", "1995_ZveroboynayaShkhuna_Vedomost-2_2000.webp")
+                Tags                = @()
+                Thumbnails          = [PSCustomObject]@{ "400" = "1995_ZveroboynayaShkhuna_Vedomost-0.png"; "2000" = "1995_ZveroboynayaShkhuna_Vedomost-0_2000.webp" }
+                ScanInfo            = [PSCustomObject]@{ WidthPx = 2480; HeightPx = 3508; Dpi = 300; PageCount = 4 }
+                FileSizes           = [PSCustomObject]@{ Tif = 4467634; Png = 2503924 }
+            }
+
+            New-ContentPage -Directory "facts" -FileId "facts-1" -FileData $fileData -OutputPath $testOutputPath
+
+            $content = Get-Content (Join-Path $testOutputPath "facts/facts-1.md") -Raw -Encoding utf8
+            $content | Should -Match 'preview = "1995_ZveroboynayaShkhuna_Vedomost-0_2000.webp"'
+            $content | Should -Match 'multi_page = true'
+            $content | Should -Match ([regex]::Escape('png_file_pages = ["1995_ZveroboynayaShkhuna_Vedomost-1.png","1995_ZveroboynayaShkhuna_Vedomost-2.png","1995_ZveroboynayaShkhuna_Vedomost-10.png"]'))
+            $content | Should -Match ([regex]::Escape('png_file_pages_preview = ["1995_ZveroboynayaShkhuna_Vedomost-1_2000.webp","1995_ZveroboynayaShkhuna_Vedomost-2_2000.webp","1995_ZveroboynayaShkhuna_Vedomost-10_2000.webp"]'))
+            $content | Should -Match 'page_count = 4'
+            $content | Should -Match 'scan_dpi = "300 dpi"'
+            $content | Should -Match "scan_size = `"2`u{00A0}480 × 3`u{00A0}508 px`""
+            $content | Should -Match 'source_size = "А4 · 210 × 297 мм"'
+            $content | Should -Match 'png_size = "2,4 МБ"'
+            $content | Should -Match 'file_size = "4,3 МБ"'
+            # Extra fields must stay in [extra], before [taxonomies]
+            $content.IndexOf('file_size =') | Should -BeGreaterThan $content.IndexOf('[extra]')
+        }
+
+        It "Counts pages from the PNG list when there is no scan data" {
+            $fileData = [PSCustomObject]@{
+                OriginalName = "old.tif"
+                PngFile      = "old-0.png"
+                PngFilePages = "old-1.png"
+                Tags         = @()
+                Thumbnails   = [PSCustomObject]@{ "400" = "old-0.png" }
+            }
+
+            New-ContentPage -Directory "old" -FileId "old-1" -FileData $fileData -OutputPath $testOutputPath
+
+            $content = Get-Content (Join-Path $testOutputPath "old/old-1.md") -Raw -Encoding utf8
+            $content | Should -Match 'page_count = 2'
+            $content | Should -Match ([regex]::Escape('png_file_pages = ["old-1.png"]'))
+            $content | Should -Not -Match 'preview ='
+            $content | Should -Not -Match 'scan_dpi ='
+            $content | Should -Not -Match 'png_size ='
+        }
+    }
 }

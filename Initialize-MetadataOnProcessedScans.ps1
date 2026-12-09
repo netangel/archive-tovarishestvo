@@ -14,6 +14,7 @@ Import-Module (Join-Path $PSScriptRoot "libs/ConvertText.psm1") -Force
 Import-Module (Join-Path $PSScriptRoot "libs/HashHelper.psm1") -Force  
 Import-Module (Join-Path $PSScriptRoot "libs/JsonHelper.psm1") -Force
 Import-Module (Join-Path $PSScriptRoot "libs/PathHelper.psm1") -Force
+Import-Module (Join-Path $PSScriptRoot "libs/PreviewHelper.psm1") -Force
 
 
 
@@ -183,6 +184,9 @@ foreach ($SourceDir in $SourceDirectories) {
             if ($IsMultiPage) {
                 $ProcessedScanData | Add-Member -NotePropertyName "PngFilePages" -NotePropertyValue $PngFilePages
             }
+
+            # Превью 2000 px (если уже сделаны), учётные данные TIF и вес файлов
+            $null = Update-ArchiveFileData -FileData $ProcessedScanData -DirectoryPath $ProcessedArchiveSubDir
             
             # 1.5. Add processed scan data to directory metadata using original file hash as key
             $DirectoryMetadata.Files | Add-Member -NotePropertyName $OriginalFileHash -NotePropertyValue $ProcessedScanData

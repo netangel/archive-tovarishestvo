@@ -20,6 +20,7 @@ Import-Module (Join-Path $PSScriptRoot "libs/ConvertImage.psm1") -Force
 Import-Module (Join-Path $PSScriptRoot "libs/JsonHelper.psm1")   -Force
 Import-Module (Join-Path $PSScriptRoot "libs/HashHelper.psm1")   -Force
 Import-Module (Join-Path $PSScriptRoot "libs/ScanFileHelper.psm1")  -Force
+Import-Module (Join-Path $PSScriptRoot "libs/PreviewHelper.psm1")  -Force
 
 # Проверим, если пути указанные в параметрах запуска существуют
 # Если нет, то выходим с ошибкой
@@ -92,6 +93,9 @@ Get-ChildItem $FullSourcePath -Name  |
 
                 # Проверим, если скан был много-страничный, обновим метаданные соответственно
                 $UpdatedFiledData = Repair-MultiPngReference -FileData $FileData -FullCurrentDirPath $FullCurrentDirPath
+
+                # Превью 2000 px для просмотрщика, учётные данные TIF и вес файлов
+                $UpdatedFiledData = Update-FilePreviewsAndScanInfo -FileData $UpdatedFiledData -DirectoryPath $FullCurrentDirPath
 
                 # Добавим метаданные в индекс
                 $CurrentDirIndex.Files | Add-Member -MemberType NoteProperty -Name $MD5Hash -Value $UpdatedFiledData -Force

@@ -1,4 +1,5 @@
 Import-Module (Join-Path $PSScriptRoot "ToolsHelper.psm1") -Force
+Import-Module (Join-Path $PSScriptRoot "PreviewHelper.psm1") -Force
 
 function Convert-FileAndCreateData {
     param (
@@ -43,6 +44,15 @@ function Convert-FileAndCreateData {
             $ThumbnailFile = Get-ThumbnailFileName $OldFilePath $_
             if (Test-Path $ThumbnailFile) {
                 Remove-Item $ThumbnailFile
+            }
+        }
+
+        # Удалим старые превью 2000 px всех страниц
+        $OldThumbnailsPath = Get-ThumbnailsPath -DirectoryPath $ResultDirFullPath
+        @($MaybeFileData.PngFile) + (Get-PngFilePages $MaybeFileData) | Where-Object { $_ } | ForEach-Object -Process {
+            $OldPreview = Join-Path $OldThumbnailsPath (Get-PreviewFileName $_)
+            if (Test-Path -LiteralPath $OldPreview) {
+                Remove-Item -LiteralPath $OldPreview
             }
         }
     }

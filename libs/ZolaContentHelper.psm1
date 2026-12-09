@@ -113,6 +113,80 @@ function Get-DrawingSortKey {
     return $base -creplace '\d+', { $_.Value.PadLeft(10, '0') }
 }
 
+#
+#   Учётные данные для карточки чертежа: вес файлов, размер скана и листа.
+#   Исходные числа (байты, пиксели, DPI) лежат в метаданных, здесь они только форматируются
+#
+
+$RuCulture = [cultureinfo]::GetCultureInfo('ru-RU')
+
+# Разделитель тысяч — неразрывный пробел, независимо от настроек ICU
+function Format-Thousands([long]$Value) {
+    return $Value.ToString('#,0', [cultureinfo]::InvariantCulture).Replace(',', [char]0x00A0)
+}
+
+# 2503924 -> "2,4 МБ"; 1024-кратные единицы, как в проводнике Windows
+function Format-FileSize {
+    param ([long]$Bytes)
+    if ($Bytes -le 0) { return $null }
+    if ($Bytes -lt 1MB) { return "{0} КБ" -f [math]::Max(1, [math]::Round($Bytes / 1KB)) }
+    if ($Bytes -lt 1GB) { return ($Bytes / 1MB).ToString('0.0', $RuCulture) + ' МБ' }
+    return ($Bytes / 1GB).ToString('0.0', $RuCulture) + ' ГБ'
+}
+
+# "13 821 × 7 010 px"
+function Format-PixelSize {
+    param ([int]$Width, [int]$Height)
+    if ($Width -le 0 -or $Height -le 0) { return $null }
+    return "$(Format-Thousands $Width) × $(Format-Thousands $Height) px"
+}
+
+# Размер листа по пикселям и DPI: "А4 · 210 × 297 мм" или просто "585 × 297 мм".
+# Формат А0–А5 подписывается, если обе стороны отличаются от него не больше чем на 5 %
+function Format-SheetSize {
+    param ([int]$Width, [int]$Height, $Dpi)
+    if ($Width -le 0 -or $Height -le 0 -or -not $Dpi -or $Dpi -lt 50) { return $null }
+
+    $widthMm = [int][math]::Round($Width / $Dpi * 25.4)
+    $heightMm = [int][math]::Round($Height / $Dpi * 25.4)
+    $size = "$widthMm × $heightMm мм"
+
+    $short = [math]::Min($widthMm, $heightMm)
+    $long = [math]::Max($widthMm, $heightMm)
+    $formats = [ordered]@{ 'А0' = @(841, 1189); 'А1' = @(594, 841); 'А2' = @(420, 594); 'А3' = @(297, 420); 'А4' = @(210, 297); 'А5' = @(148, 210) }
+    foreach ($name in $formats.Keys) {
+        $f = $formats[$name]
+        if ([math]::Abs($short - $f[0]) -le $f[0] * 0.05 -and [math]::Abs($long - $f[1]) -le $f[1] * 0.05) {
+            return "$name · $size"
+        }
+    }
+    return $size
+}
+
+# Страницы после первой в порядке номеров (-2 раньше -10) вместе с их превью.
+# В старых JSON страницы записаны в порядке строк, а одна страница — строкой, а не массивом
+function Get-SortedPages {
+    param ([PSCustomObject]$FileData)
+
+    $pages = @(if ($FileData.PSObject.Properties['PngFilePages']) { @($FileData.PngFilePages) | Where-Object { $_ } })
+    $previews = @(if ($FileData.PSObject.Properties['PngFilePagesPreview']) { @($FileData.PngFilePagesPreview) })
+    $hasPreviews = $previews.Count -eq $pages.Count
+
+    $items = for ($i = 0; $i -lt $pages.Count; $i++) {
+        [PSCustomObject]@{
+            Png     = [string]$pages[$i]
+            Preview = if ($hasPreviews) { [string]$previews[$i] } else { $null }
+            Key     = Get-DrawingSortKey $pages[$i]
+        }
+    }
+    return , @($items | Sort-Object { $_.Key })
+}
+
+# Строка TOML с массивом строк (массив JSON — допустимый массив TOML)
+function Format-TomlArray([string]$Name, [string[]]$Values) {
+    return "$Name = " + (ConvertTo-Json -InputObject ([string[]]@($Values)) -Compress) + "`n"
+}
+
 function New-RootIndexPage {
     param (
         [string]$OutputPath
@@ -223,6 +297,52 @@ thumbnail = "$thumbnail"
 "@
     }
 
+    # Превью 2000 px для просмотрщика; полный PNG догружается при увеличении
+    $preview = if ($FileData.Thumbnails -and $FileData.Thumbnails.PSObject.Properties['2000']) { $FileData.Thumbnails.'2000' } else { $null }
+    if ($preview) {
+        $frontMatter += "preview = `"$preview`"`n"
+    }
+
+    # Остальные страницы многостраничного чертежа, по порядку номеров
+    $pages = Get-SortedPages $FileData
+    if ($pages.Count -gt 0) {
+        $frontMatter += "multi_page = true`n"
+        $frontMatter += Format-TomlArray 'png_file_pages' ($pages | ForEach-Object { $_.Png })
+        if ($pages[0].Preview) {
+            $frontMatter += Format-TomlArray 'png_file_pages_preview' ($pages | ForEach-Object { $_.Preview })
+        }
+    }
+
+    # Учётные данные скана из TIF и вес файлов
+    $scan = if ($FileData.PSObject.Properties['ScanInfo']) { $FileData.ScanInfo } else { $null }
+    $pageCount = if ($scan -and $scan.PageCount) { [int]$scan.PageCount } else { 1 + $pages.Count }
+    $frontMatter += "page_count = $pageCount`n"
+    if ($scan) {
+        if ($scan.Dpi) {
+            $frontMatter += "scan_dpi = `"$($scan.Dpi) dpi`"`n"
+        }
+        $scanSize = Format-PixelSize $scan.WidthPx $scan.HeightPx
+        if ($scanSize) {
+            $frontMatter += "scan_size = `"$scanSize`"`n"
+        }
+        $sheetSize = Format-SheetSize $scan.WidthPx $scan.HeightPx $scan.Dpi
+        if ($sheetSize) {
+            $frontMatter += "source_size = `"$sheetSize`"`n"
+        }
+    }
+
+    $sizes = if ($FileData.PSObject.Properties['FileSizes']) { $FileData.FileSizes } else { $null }
+    if ($sizes) {
+        $pngSize = Format-FileSize $sizes.Png
+        if ($pngSize) {
+            $frontMatter += "png_size = `"$pngSize`"`n"
+        }
+        $tifSize = Format-FileSize $sizes.Tif
+        if ($tifSize) {
+            $frontMatter += "file_size = `"$tifSize`"`n"
+        }
+    }
+
     # Таксономии: теги из имени файла и основной раздел (MainCategory)
     $taxonomyLines = @()
 
@@ -287,4 +407,5 @@ function Format-JsonFileIntoContent {
 }
 
 Export-ModuleMember -Function New-RootIndexPage, New-SectionPage, New-ContentPage, Format-JsonFileIntoContent,
-    ConvertTo-DrawingTitle, Get-DrawingNumber, Get-DrawingSortKey
+    ConvertTo-DrawingTitle, Get-DrawingNumber, Get-DrawingSortKey,
+    Format-FileSize, Format-PixelSize, Format-SheetSize, Get-SortedPages
