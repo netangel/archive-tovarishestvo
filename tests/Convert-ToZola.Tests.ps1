@@ -531,6 +531,21 @@ Describe "Convert-ToZola Tests" {
             Format-FileSize $Bytes | Should -Be $Text
         }
 
+        It "Writes a decimal comma even when .NET runs without culture data" {
+            # Так работает сервер сборки сайта: DOTNET_SYSTEM_GLOBALIZATION_INVARIANT
+            $pwsh = (Get-Process -Id $PID).Path
+            $module = Join-Path $PSScriptRoot '../libs/ZolaContentHelper.psm1'
+            $saved = $env:DOTNET_SYSTEM_GLOBALIZATION_INVARIANT
+            try {
+                $env:DOTNET_SYSTEM_GLOBALIZATION_INVARIANT = '1'
+                $result = & $pwsh -NoProfile -NonInteractive -Command "Import-Module '$module'; Format-FileSize 2503924"
+            }
+            finally {
+                $env:DOTNET_SYSTEM_GLOBALIZATION_INVARIANT = $saved
+            }
+            $result | Should -Be "2,4 МБ"
+        }
+
         It "Returns nothing for an empty size" {
             Format-FileSize 0 | Should -BeNullOrEmpty
         }
