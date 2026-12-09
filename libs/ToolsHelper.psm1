@@ -141,11 +141,15 @@ function Get-ToolCommand {
     }
 }
 
-# Инструмент для превью 2000 px и чтения TIF: vips, если есть, иначе ImageMagick
+# Инструмент для превью 2000 px и чтения TIF: vips, если есть, иначе ImageMagick.
+# Возвращает имя инструмента ('vips' или 'magick'), а не команду: на Windows
+# Get-ToolCommand отдаёт magick.exe
 function Get-PreviewImageTool {
-    foreach ($tool in 'Vips', 'ImageMagick') {
+    $tools = [ordered]@{ Vips = 'vips'; ImageMagick = 'magick' }
+    foreach ($tool in $tools.Keys) {
         try {
-            return Get-ToolCommand -Tool $tool
+            $null = Get-ToolCommand -Tool $tool
+            return $tools[$tool]
         }
         catch {
             continue

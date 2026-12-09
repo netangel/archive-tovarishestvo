@@ -27,6 +27,12 @@ Describe "Get-PreviewImageTool" {
         Get-PreviewImageTool | Should -Be 'magick'
     }
 
+    It "Returns 'magick' on Windows, where the command is magick.exe" {
+        Mock -ModuleName ToolsHelper Test-CommandExists { $false }
+        Mock -ModuleName ToolsHelper Get-Command { [PSCustomObject]@{ Name = 'magick.exe' } } -ParameterFilter { $Name -eq 'magick' }
+        Get-PreviewImageTool | Should -Be 'magick'
+    }
+
     It "Fails when neither vips nor ImageMagick 7 is installed" {
         Mock -ModuleName ToolsHelper Test-CommandExists { $false }
         Mock -ModuleName ToolsHelper Get-Command { throw "not found" } -ParameterFilter { $Name -eq 'magick' }
