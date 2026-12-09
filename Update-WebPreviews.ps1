@@ -97,17 +97,20 @@ foreach ($jsonFile in $jsonFiles) {
     # 1. Превью
     if (-not $SkipImages) {
         $null = Get-ThumbnailsPath -DirectoryPath $dirPath -Create
-        $jobs = @($files | ForEach-Object { Get-MissingPreviews -FileData $_.Value -DirectoryPath $dirPath -Force:$Force })
+        # Один PNG может встречаться в двух чертежах: делаем его превью один раз
+        $jobs = @($files | ForEach-Object { Get-MissingPreviews -FileData $_.Value -DirectoryPath $dirPath -Force:$Force } |
+            Group-Object Output | ForEach-Object { $_.Group[0] })
         if ($jobs.Count -gt 0) {
             Write-Host "  превью: $($jobs.Count)"
             $results = $jobs | ForEach-Object -ThrottleLimit $ThrottleLimit -Parallel {
                 Import-Module $using:modulePath
+                $job = $_
                 try {
-                    New-PreviewImage -InputPath $_.Input -OutputPath $_.Output -Tool $using:tool
-                    [PSCustomObject]@{ Ok = $true; Input = $_.Input; Error = $null }
+                    New-PreviewImage -InputPath $job.Input -OutputPath $job.Output -Tool $using:tool
+                    [PSCustomObject]@{ Ok = $true; Input = $job.Input; Error = $null }
                 }
                 catch {
-                    [PSCustomObject]@{ Ok = $false; Input = $_.Input; Error = "$_" }
+                    [PSCustomObject]@{ Ok = $false; Input = $job.Input; Error = "$_" }
                 }
             }
             foreach ($result in $results) {
@@ -149,7 +152,7 @@ if ($problems.Count -gt 0) {
         Write-Host ("{0,6}  {1}" -f $_.Count, $_.Name)
     }
     if ($ReportPath) {
-        $problems | Export-Csv -LiteralPath $ReportPath -NoTypeInformation -Encoding utf8BOM
+        $problems | Export-Csv -LiteralPath $ReportPath -Encoding utf8BOM
         Write-Host "Отчёт: $ReportPath"
     }
 }
