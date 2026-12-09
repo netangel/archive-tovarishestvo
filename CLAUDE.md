@@ -81,6 +81,13 @@ Invoke-Pester ./tests/
 ```
 See [docs/MainCategory.md](docs/MainCategory.md).
 
+### Web previews and scan facts
+```powershell
+# Make 2000 px WebP previews for every page and write ScanInfo / FileSizes into the metadata JSON
+./Update-WebPreviews.ps1 -ArchivePath "path/to/processed/archive" -MetadataPath "path/to/metadata" -ReportPath ./previews-report.csv
+```
+Runs on Windows and Linux; needs vips (preferred) or ImageMagick 7 (`magick`); the choice is `Get-PreviewImageTool` in `ToolsHelper.psm1`. See [docs/WebPreviews.md](docs/WebPreviews.md).
+
 ### GitLab Integration
 ```powershell
 # Create merge request for processed results
@@ -121,6 +128,7 @@ See [docs/MainCategory.md](docs/MainCategory.md).
 - `ToolsHelper.psm1` - System tool validation and utilities
 - `HashHelper.psm1` - MD5 hash generation for file indexing
 - `MainCategoryHelper.psm1` - Main category rules, CSV report and writing values into metadata JSON
+- `PreviewHelper.psm1` - 2000 px WebP previews, TIF size/DPI/page count, file sizes in metadata JSON
 
 ### Configuration
 

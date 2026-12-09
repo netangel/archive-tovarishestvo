@@ -18,6 +18,11 @@ function Test-ImageMagick {
     return Test-CommandExists "magick" 
 }
 
+# Метод для проверки vips: нужны vipsthumbnail (превью) и vipsheader (чтение TIF)
+function Test-Vips {
+    return (Test-CommandExists "vipsthumbnail") -and (Test-CommandExists "vipsheader")
+}
+
 # Метод для проверки Ghostscript
 function Test-Ghostscript {
     # Check for various Ghostscript executable names across platforms
@@ -99,7 +104,7 @@ function Test-RequiredTools {
 function Get-ToolCommand {
     param (
         [Parameter(Mandatory=$true)]
-        [ValidateSet('ImageMagick', 'GhostScript')]
+        [ValidateSet('ImageMagick', 'GhostScript', 'Vips')]
         [string]$Tool
     )
 
@@ -112,6 +117,13 @@ function Get-ToolCommand {
             } catch {
                 throw "ImageMagick не установленна или не в PATH"
             }
+        }
+        'Vips' {
+            # vips — набор команд (vipsthumbnail, vipsheader); возвращаем общее имя
+            if (Test-Vips) {
+                return 'vips'
+            }
+            throw "vips не установлен или не в PATH"
         }
         'GhostScript' {
             # Check for different Ghostscript commands in order of preference
@@ -127,6 +139,23 @@ function Get-ToolCommand {
             throw "GhostScript не установленна или не в PATH"
         }
     }
+}
+
+# Инструмент для превью 2000 px и чтения TIF: vips, если есть, иначе ImageMagick.
+# Возвращает имя инструмента ('vips' или 'magick'), а не команду: на Windows
+# Get-ToolCommand отдаёт magick.exe
+function Get-PreviewImageTool {
+    $tools = [ordered]@{ Vips = 'vips'; ImageMagick = 'magick' }
+    foreach ($tool in $tools.Keys) {
+        try {
+            $null = Get-ToolCommand -Tool $tool
+            return $tools[$tool]
+        }
+        catch {
+            continue
+        }
+    }
+    throw "Не найден ни vips, ни ImageMagick: нужен один из них для превью и чтения TIF"
 }
 
 # Cross-platform PowerShell process starter
@@ -158,4 +187,4 @@ function Exit-WithError {
 }
 
 
-Export-ModuleMember -Function Test-RequiredTools, Get-ToolCommand, Get-CrossPlatformPwsh, Exit-WithError, Test-CommandExists, Test-ImageMagick, Test-Ghostscript, Test-Git, Install-RequiredTools
+Export-ModuleMember -Function Test-RequiredTools, Get-ToolCommand, Get-PreviewImageTool, Test-Vips, Get-CrossPlatformPwsh, Exit-WithError, Test-CommandExists, Test-ImageMagick, Test-Ghostscript, Test-Git, Install-RequiredTools
