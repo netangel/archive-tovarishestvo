@@ -86,7 +86,7 @@ See [docs/MainCategory.md](docs/MainCategory.md).
 # Make 2000 px WebP previews for every page and write ScanInfo / FileSizes into the metadata JSON
 ./Update-WebPreviews.ps1 -ArchivePath "path/to/processed/archive" -MetadataPath "path/to/metadata" -ReportPath ./previews-report.csv
 ```
-Runs on Windows and Linux; needs vips (preferred) or ImageMagick. See [docs/WebPreviews.md](docs/WebPreviews.md).
+Runs on Windows and Linux; needs vips (preferred) or ImageMagick 7 (`magick`); the choice is `Get-PreviewImageTool` in `ToolsHelper.psm1`. See [docs/WebPreviews.md](docs/WebPreviews.md).
 
 ### GitLab Integration
 ```powershell

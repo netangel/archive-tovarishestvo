@@ -10,7 +10,7 @@
 #     ScanInfo  = { WidthPx, HeightPx, Dpi, PageCount }
 #     FileSizes = { Tif, Png }  — байты
 #   Тот же код работает на Windows, на NAS и на Linux: нужен vips (предпочтительно)
-#   или ImageMagick.
+#   или ImageMagick 7 (команда magick). Выбор — Get-PreviewImageTool из ToolsHelper.
 #
 
 Import-Module (Join-Path $PSScriptRoot "ToolsHelper.psm1") -Force
@@ -50,21 +50,6 @@ function Get-ThumbnailsPath {
     return $path
 }
 
-# Какой инструмент доступен: vips, magick (ImageMagick 7) или convert (ImageMagick 6, не на Windows)
-function Get-ImageTool {
-    if ((Test-CommandExists 'vipsthumbnail') -and (Test-CommandExists 'vipsheader')) {
-        return 'vips'
-    }
-    if (Test-CommandExists 'magick') {
-        return 'magick'
-    }
-    # На Windows convert.exe — системная утилита, а не ImageMagick
-    if (-not $IsWindows -and (Test-CommandExists 'convert') -and (Test-CommandExists 'identify')) {
-        return 'convert'
-    }
-    throw "Не найден ни vips, ни ImageMagick: нужен один из них для превью и чтения TIF"
-}
-
 # Делает превью из PNG. Пишет во временный файл и переименовывает,
 # чтобы прерванный запуск не оставил битое превью
 function New-PreviewImage {
@@ -75,7 +60,8 @@ function New-PreviewImage {
         [string]$OutputPath,
         [int]$Width = $PreviewWidth,
         [int]$Quality = $PreviewQuality,
-        [string]$Tool = (Get-ImageTool)
+        [ValidateSet('vips', 'magick')]
+        [string]$Tool = (Get-PreviewImageTool)
     )
 
     $inputFull = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($InputPath)
@@ -90,9 +76,6 @@ function New-PreviewImage {
         }
         'magick' {
             $output = & magick $inputFull -resize $size -strip -quality $Quality $tempFull 2>&1
-        }
-        'convert' {
-            $output = & convert $inputFull -resize $size -strip -quality $Quality $tempFull 2>&1
         }
         default { throw "Неизвестный инструмент: $Tool" }
     }
@@ -109,7 +92,8 @@ function Get-ScanInfo {
     param (
         [Parameter(Mandatory)]
         [string]$TifPath,
-        [string]$Tool = (Get-ImageTool)
+        [ValidateSet('vips', 'magick')]
+        [string]$Tool = (Get-PreviewImageTool)
     )
 
     $tifFull = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($TifPath)
@@ -132,10 +116,7 @@ function Get-ScanInfo {
         $dpi = if ($fields['xres']) { [double]::Parse($fields['xres'], [cultureinfo]::InvariantCulture) * 25.4 } else { 0 }
     }
     else {
-        # ImageMagick 7: "magick identify", ImageMagick 6: "identify"
-        $exe = if ($Tool -eq 'magick') { 'magick' } else { 'identify' }
-        $exeArgs = @(if ($Tool -eq 'magick') { 'identify' }) + @('-ping', '-units', 'PixelsPerInch', '-format', '%w %h %x\n', $tifFull)
-        $lines = @(& $exe @exeArgs 2>$null | Where-Object { $_ -match '\S' })
+        $lines = @(& magick identify -ping -units PixelsPerInch -format '%w %h %x\n' $tifFull 2>$null | Where-Object { $_ -match '\S' })
         if ($LASTEXITCODE -ne 0 -or $lines.Count -eq 0) {
             throw "Не получилось прочитать TIF: $tifFull"
         }
@@ -260,7 +241,7 @@ function Update-ArchiveFileData {
 
     if ($tifItem) {
         try {
-            if (-not $Tool) { $Tool = Get-ImageTool }
+            if (-not $Tool) { $Tool = Get-PreviewImageTool }
             Set-DataProperty $FileData 'ScanInfo' (Get-ScanInfo -TifPath $tifItem.FullName -Tool $Tool)
         }
         catch {
@@ -305,7 +286,7 @@ function Update-FilePreviewsAndScanInfo {
         [string]$DirectoryPath
     )
 
-    $tool = Get-ImageTool
+    $tool = Get-PreviewImageTool
     $null = Get-ThumbnailsPath -DirectoryPath $DirectoryPath -Create
     foreach ($job in @(Get-MissingPreviews -FileData $FileData -DirectoryPath $DirectoryPath)) {
         New-PreviewImage -InputPath $job.Input -OutputPath $job.Output -Tool $tool
@@ -317,5 +298,5 @@ function Update-FilePreviewsAndScanInfo {
     return $FileData
 }
 
-Export-ModuleMember -Function Get-PreviewFileName, Get-ThumbnailsPath, Get-ImageTool, New-PreviewImage,
+Export-ModuleMember -Function Get-PreviewFileName, Get-ThumbnailsPath, New-PreviewImage,
     Get-ScanInfo, Get-PngFilePages, Get-MissingPreviews, Update-ArchiveFileData, Update-FilePreviewsAndScanInfo

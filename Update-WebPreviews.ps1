@@ -16,7 +16,8 @@
     Ссылка на превью попадает в JSON, только если файл превью есть на диске.
 
     Повторный запуск безопасен: JSON перезаписывается, только если что-то изменилось.
-    Работает на Windows (NAS через сетевую папку) и на Linux. Нужен vips или ImageMagick.
+    Работает на Windows (NAS через сетевую папку) и на Linux. Нужен vips (предпочтительно)
+    или ImageMagick 7.
 
 .PARAMETER ArchivePath
     Папка обработанного архива: в ней папки чертежей (<Directory>/*.tif, *.png, Thumbnails/).
@@ -68,7 +69,7 @@ foreach ($path in @($ArchivePath, $MetadataPath)) {
     }
 }
 
-$tool = Get-ImageTool
+$tool = Get-PreviewImageTool
 Write-Host "Инструмент: $tool"
 
 $jsonFiles = Get-ChildItem -LiteralPath $MetadataPath -Filter '*.json' -File | Sort-Object Name

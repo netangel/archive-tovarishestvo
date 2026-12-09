@@ -140,10 +140,15 @@ Describe "Update-ArchiveFileData" {
 
 Describe "Real image tools" {
     BeforeDiscovery {
-        $script:tool = try { Import-Module $PSScriptRoot/../libs/PreviewHelper.psm1 -Force; Get-ImageTool } catch { $null }
+        Import-Module $PSScriptRoot/../libs/ToolsHelper.psm1 -Force
+        # Проверяем каждый установленный инструмент, а не только выбранный по умолчанию
+        $script:tools = @(
+            if (Test-Vips) { 'vips' }
+            if (Test-ImageMagick) { 'magick' }
+        )
     }
 
-    It "Makes a WebP preview no wider than 2000 px and reads TIF facts with <_>" -ForEach @($script:tool | Where-Object { $_ }) {
+    It "Makes a WebP preview no wider than 2000 px and reads TIF facts with <_>" -ForEach $script:tools {
         $tool = $_
         $dir = Join-Path $TestDrive "real-$tool"
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
@@ -151,14 +156,12 @@ Describe "Real image tools" {
         $tif = Join-Path $dir 'big.tif'
         if ($tool -eq 'vips') {
             & vips black $png 3000 1500
-            & vips black "$tif" 3000 1500
-            & vips copy "$tif" "$dir/dpi.tif[strip=false]" --xres 11.811 --yres 11.811
-            $tif = "$dir/dpi.tif"
+            & vips black "$dir/plain.tif" 3000 1500
+            & vips copy "$dir/plain.tif" $tif --xres 11.811 --yres 11.811
         }
         else {
-            $exe = if ($tool -eq 'magick') { 'magick' } else { 'convert' }
-            & $exe -size 3000x1500 xc:white $png
-            & $exe -size 3000x1500 xc:white -units PixelsPerInch -density 300 $tif
+            & magick -size 3000x1500 xc:white $png
+            & magick -size 3000x1500 xc:white -units PixelsPerInch -density 300 $tif
         }
 
         $out = Join-Path $dir 'big_2000.webp'
@@ -171,7 +174,10 @@ Describe "Real image tools" {
         $info.Dpi | Should -Be 300
         $info.PageCount | Should -Be 1
 
-        $previewInfo = Get-ScanInfo -TifPath $out -Tool $tool
-        $previewInfo.WidthPx | Should -Be 2000
+        (Get-ScanInfo -TifPath $out -Tool $tool).WidthPx | Should -Be 2000
+    }
+
+    It "Refuses ImageMagick 6 and other tools" {
+        { New-PreviewImage -InputPath 'a.png' -OutputPath 'a.webp' -Tool 'convert' } | Should -Throw
     }
 }

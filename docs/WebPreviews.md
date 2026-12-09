@@ -38,7 +38,7 @@ Ghostscript переводил PDF в TIF (300 dpi).
 
 ## Как запустить для уже обработанного архива
 
-Нужен PowerShell 7 и vips (лучше) или ImageMagick.
+Нужен PowerShell 7 и vips (лучше) или ImageMagick 7 (команда `magick`).
 
 ```powershell
 ./Update-WebPreviews.ps1 -ArchivePath '\\pomor_schooner\drawings\public\archive' `

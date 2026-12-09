@@ -135,6 +135,13 @@ if (-not (Test-ImageMagick)) {
     Add-ValidationError "ImageMagick is not installed"
 }
 
+# vips не обязателен: если он есть, превью 2000 px делаются им, иначе ImageMagick
+if (Test-Vips) {
+    Write-Host "vips установлен: превью 2000 px будут делаться им"
+} else {
+    Write-Host "vips не установлен: превью 2000 px будут делаться ImageMagick"
+}
+
 if (-not (Test-Ghostscript)) {
     Add-ValidationError "Ghostscript is not installed"
 }
