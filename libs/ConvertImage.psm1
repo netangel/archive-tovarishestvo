@@ -49,7 +49,19 @@ function Optimize-Tiff {
     $resolvedOutputPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputTiffFileName)
 
     $magick = Get-ToolCommand -Tool ImageMagick
-    & $magick $resolvedInputPath -colorspace Gray -quality 100 -resize 50% $resolvedOutputPath
+
+    # Уменьшение в 2 раза не меняет DPI в файле, и размер листа в мм выходил вдвое меньше.
+    # Поэтому DPI тоже делим пополам; если DPI в файле нет, оставляем как есть
+    $densityArgs = @()
+    $dpiText = & $magick identify -units PixelsPerInch -format "%x\n" "${resolvedInputPath}[0]" 2>$null | Select-Object -First 1
+    if ($dpiText -match '^[\d.]+') {
+        $dpi = [double]::Parse($Matches[0], [cultureinfo]::InvariantCulture)
+        if ($dpi -ge 50) {
+            $densityArgs = @('-units', 'PixelsPerInch', '-set', 'density', [string][math]::Round($dpi / 2))
+        }
+    }
+
+    & $magick $resolvedInputPath -colorspace Gray -quality 100 -resize 50% @densityArgs $resolvedOutputPath
 }
 
 function New-Thumbnail {
