@@ -118,11 +118,15 @@ function Get-DrawingSortKey {
 #   Исходные числа (байты, пиксели, DPI) лежат в метаданных, здесь они только форматируются
 #
 
-$RuCulture = [cultureinfo]::GetCultureInfo('ru-RU')
-
 # Разделитель тысяч — неразрывный пробел, независимо от настроек ICU
 function Format-Thousands([long]$Value) {
     return $Value.ToString('#,0', [cultureinfo]::InvariantCulture).Replace(',', [char]0x00A0)
+}
+
+# Дробь с запятой. Без культуры ru-RU: на сервере сборки .NET может работать
+# без языковых данных, и тогда ru-RU недоступна
+function Format-Decimal([double]$Value) {
+    return $Value.ToString('0.0', [cultureinfo]::InvariantCulture).Replace('.', ',')
 }
 
 # 2503924 -> "2,4 МБ"; 1024-кратные единицы, как в проводнике Windows
@@ -130,8 +134,8 @@ function Format-FileSize {
     param ([long]$Bytes)
     if ($Bytes -le 0) { return $null }
     if ($Bytes -lt 1MB) { return "{0} КБ" -f [math]::Max(1, [math]::Round($Bytes / 1KB)) }
-    if ($Bytes -lt 1GB) { return ($Bytes / 1MB).ToString('0.0', $RuCulture) + ' МБ' }
-    return ($Bytes / 1GB).ToString('0.0', $RuCulture) + ' ГБ'
+    if ($Bytes -lt 1GB) { return (Format-Decimal ($Bytes / 1MB)) + ' МБ' }
+    return (Format-Decimal ($Bytes / 1GB)) + ' ГБ'
 }
 
 # "13 821 × 7 010 px"
